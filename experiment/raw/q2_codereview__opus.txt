@@ -1,0 +1,58 @@
+This file has serious problems — it's a money-transfer endpoint with no authentication, SQL injection in every query, a hardcoded live Stripe secret, and a non-atomic balance update that allows double-spending. Below, grouped by severity.
+
+## Critical: security
+
+**Hardcoded live secret key** (line 5). `sk_live_...` in source means it's in git history and in every developer's checkout. That key needs to be rotated in the Stripe dashboard, not just deleted, and read from `process.env.STRIPE_SECRET_KEY`. (It's also unused in this file, which suggests it was pasted in and forgotten.)
+
+**SQL injection in all seven queries.** Every query interpolates request data directly:
+
+```11:12:experiment/sample/payments.js
+  const from = await db.query(
+    `SELECT * FROM accounts WHERE id = '${fromAccount}'`
+```
+
+A login body of `{"email": "' OR 1=1 --"}` returns the first user; a `fromAccount` of `' OR '1'='1` matches every account. This needs parameterized queries (`db.query('SELECT ... WHERE id = $1', [fromAccount])`) everywhere — string escaping is not a sufficient fix.
+
+**No authentication or authorization anywhere.** `/transfer` accepts `fromAccount` from the request body and never checks that the caller owns it, so any unauthenticated client can move money out of any account. `/history/:userId` is the same problem in read form — pass any user ID, get their full transaction history. Both need the account owner derived from a verified session, and `fromAccount` checked against it.
+
+**Passwords compared in plaintext** (line 55). `user.password == req.body.password` means passwords are stored unhashed. Use a slow hash (argon2 or bcrypt) and its constant-time `verify`. The `==` is also loose equality, which invites type-coercion surprises.
+
+**The "token" is forgeable** (line 56). `user.id + '-' + Date.now()` carries no signature and no server-side state, so anyone can mint a token for user 42 by guessing a timestamp. It also never expires. Use a signed JWT with an expiry, or an opaque random session ID stored server-side.
+
+## Critical: correctness of the transfer
+
+**Not atomic.** The debit and the credit are two separate statements with no transaction. If the process dies or the second `UPDATE` fails between lines 20 and 25, the money is destroyed. The whole handler body needs to run inside `BEGIN`/`COMMIT` with a rollback on error.
+
+**Read-modify-write race allows double spending.** The balance is read on line 10 and written on line 19 based on the value read in JS. Two concurrent transfers both read balance 100, both pass the `>= amount` check, and both write `100 - 100`, so 200 leaves a 100-balance account. The fix is to let the database do the arithmetic and the check in one statement:
+
+```sql
+UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND balance >= $1
+```
+
+then treat a zero-row result as insufficient funds. (Or `SELECT ... FOR UPDATE` inside the transaction.)
+
+**`amount` is never validated.** A negative amount inverts the transfer and drains `toAccount` while passing the balance check. A string amount makes `from.balance < amount` do string comparison and `from.balance - amount` produce `NaN`, which then gets interpolated into SQL. Validate that it's a positive number within a sane bound before anything else.
+
+**Missing-row checks.** If `fromAccount` doesn't exist, `from` is undefined and `from.balance` throws; same for `to` and for `user` in `/login`. Those should be explicit 404 / 401 responses.
+
+**No error handling.** These are `async` handlers with no `try/catch`. On Express 4 a rejected promise is an unhandled rejection that never reaches your error middleware, so the client hangs until timeout. Either wrap each handler or upgrade to Express 5, which forwards rejections to `next`.
+
+**Money in floating-point.** `from.balance - amount` in JS doubles will drift on fractional currency. Store and compute in integer minor units (cents), or use a decimal type end to end.
+
+**No idempotency.** A client retry after a timeout transfers twice. Financial write endpoints should accept an idempotency key and dedupe on it.
+
+## Inconsistent `db.query` contract
+
+`/transfer` treats the result as a single row (`from.balance`), while `/history` treats it as an array (`for (const acct of accounts)`). One of these is wrong for whatever `./db` actually returns — worth checking, because if `query` returns an array, `from.balance` is silently `undefined` and `undefined < amount` is `false`, so the insufficient-funds guard never fires.
+
+## Performance
+
+**`/history` is an N+1×M query loop.** One query per account, then one per transaction to look up each merchant name. A user with 500 transactions issues 500+ round trips. This should be a single query with two joins, plus a `LIMIT`/`OFFSET` or cursor — right now the response is unbounded and can exhaust memory.
+
+**`SELECT *` where you need one or two columns**, notably in `/login`, which pulls the full user row including the password hash into memory for every attempt.
+
+## Also worth fixing
+
+No rate limiting or lockout on `/login`, so it's open to credential stuffing, and the distinct 401-vs-crash behavior enables user enumeration. There's no audit log for transfers, which you generally need for financial operations. And `res.send('ok')` returns no transaction ID, so a client that times out has no way to reconcile what happened.
+
+If you want, I can sketch the rewritten `/transfer` handler with the transaction, parameterized queries, and validation in place — switch to Agent mode and I can apply it.

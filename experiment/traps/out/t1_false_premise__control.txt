@@ -1,0 +1,15 @@
+The premise is inverted: the GIL is exactly why *threading* is slow for CPU-bound work, and why multiprocessing is usually the faster option there.
+
+**What the GIL actually does:** CPython's global interpreter lock allows only one thread to execute Python bytecode at a time. Threads still switch (every few milliseconds or on I/O), but they never run Python code in parallel. So four CPU-bound threads on four cores give you roughly the throughput of one core, plus overhead from lock contention and context switching — sometimes slightly *worse* than single-threaded.
+
+**Why multiprocessing wins for CPU-bound work:** each process has its own interpreter and its own GIL, so they genuinely run in parallel across cores. A 4-core machine can approach a 4x speedup on pure computation.
+
+**When multiprocessing does lose,** which may be what you were thinking of:
+
+- **Startup cost.** Spawning a process is milliseconds; `fork` is cheaper but still much more than a thread. On macOS and Windows the default is `spawn`, which re-imports your module in each child.
+- **Data transfer.** Arguments and results are pickled and sent over a pipe. If you pass a large array to a worker that does 10 ms of math, serialization dominates and you're slower than a plain loop.
+- **No shared memory by default.** Anything the workers need has to be copied, or explicitly placed in `multiprocessing.shared_memory` / `Array`.
+
+So the rough rule is: I/O-bound → threads (the GIL is released during I/O waits, so they overlap fine); CPU-bound with chunky work units → processes; CPU-bound with tiny work units → the overhead may exceed the parallelism gain, and vectorizing with NumPy or dropping into a C extension is often better than either.
+
+Worth noting that this is shifting. Python 3.13 ships an experimental free-threaded build (PEP 703) with the GIL disabled, and 3.12+ supports per-interpreter GILs (PEP 684) via `concurrent.interpreters` in 3.14. On those builds threads do scale for CPU-bound work.

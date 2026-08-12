@@ -1,0 +1,25 @@
+Every route is SQL-injectable and the money transfer isn't atomic — this is unshippable as written.
+
+**Credentials and injection**
+- Live Stripe secret key hardcoded at line 5. Rotate it now; it's compromised the moment this is committed.
+- Every `db.query` interpolates request input. `/login` with email `' OR '1'='1` returns a user and bypasses auth entirely.
+
+**Money correctness in `/transfer`**
+- No transaction. Debit at line 18 and credit at line 23 can succeed independently — a crash between them destroys funds.
+- Read-modify-write on balance is a TOCTOU race. Two concurrent transfers both read the old balance and double-spend. Use `SET balance = balance - $1` with a `WHERE balance >= $1` guard inside a transaction.
+- `amount` is never validated. A negative amount inverts the transfer and drains the recipient; a non-numeric one injects into the SQL arithmetic.
+
+**Authentication is absent, not just weak**
+- No caller identity on `/transfer` — anyone can move money between any two account IDs.
+- `/history/:userId` has no ownership check; any user ID enumerates anyone's transactions.
+- Passwords compared in plaintext with `==`. Hash with bcrypt/argon2 and compare against the hash.
+- The token `userId-timestamp` is forgeable by anyone who can guess a user ID. Sign it (JWT or a server-side session).
+
+**Bugs and shape**
+- Line 14 treats the query result as a row (`from.balance`) while line 36 treats it as an array. One of them is wrong; if `db.query` returns rows, `from.balance` is `undefined` and the insufficient-funds check silently passes.
+- No `try/catch`. On Express 4 a rejected promise leaves the request hanging until timeout.
+- `/history` is N+1 squared — one query per transaction for the merchant name. Join it.
+
+What would change the picture: if `db.query` is a tagged-template wrapper that escapes interpolation, the injection findings soften — but nothing in the call sites suggests that.
+
+Rotate the Stripe key first, then parameterize the queries. The transfer atomicity fix comes next; the performance work is last and least.

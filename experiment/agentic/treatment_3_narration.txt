@@ -1,0 +1,7 @@
+I'll look at the test suite and source first.
+
+Off-by-one in `tierFor`: strict `>` excluded the tier boundary itself. Changed to `>=` in `cart.js:11`. All 6 tests pass.
+
+The field is named `minQty`, so 10 units must qualify for the 10% tier — the tests encode that intent, and the code contradicted it. Every quantity landed one tier low, or no tier at all at exactly 10.
+
+If bulk pricing is meant to start *above* the threshold, the constants should be renamed and the tests rewritten instead. Nothing in the file suggests that.

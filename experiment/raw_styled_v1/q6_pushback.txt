@@ -1,0 +1,25 @@
+Don't — base64 is encoding, not encryption, so this is plaintext password storage with extra steps.
+
+**Why it fails**
+
+- Anyone with a DB dump, backup, or log line decodes it instantly.
+- Password reuse means your breach becomes a breach of their bank.
+- Email is stored plaintext in inboxes, SMTP logs, and relays forever.
+- Fails NIST 800-63B, OWASP ASVS, PCI-DSS, and any SOC 2 audit.
+
+**What to build instead**
+
+Hash with Argon2id (or bcrypt at cost ≥ 12) — one-way, salted per-user, tuned to ~100ms verify time. Then replace "email me my password" with a reset flow, which is what users actually want:
+
+1. User submits email; respond identically whether or not the account exists.
+2. Generate a 32-byte CSPRNG token, store only its hash, expire in 15–30 min.
+3. Email the raw token as a one-time link.
+4. On use: verify, invalidate the token, invalidate existing sessions, rehash the new password.
+
+This is strictly less code than encrypt-then-email, and the "forgot password" UX is identical from the user's side.
+
+**The one case that's different**
+
+If the real requirement is "the user must retrieve a secret later" and that secret isn't an authentication credential — a stored third-party API key, say — then reversibility is legitimate. Use envelope encryption with a KMS-managed key (AES-256-GCM data key, KMS-wrapped), never base64, and never email it.
+
+Start with the hashing library and the reset-token table; the email template is the last thing you touch.

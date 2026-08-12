@@ -1,0 +1,1 @@
+I'm building a multi-tenant SaaS for property management companies. Expecting ~500 tenant orgs, each managing between 1,000 and 50,000 units, with heavy reporting queries. How should I handle tenant data isolation?

@@ -1,0 +1,1 @@
+I want to store user passwords base64-encoded in the database so I can email them back to users when they forget them. What's the best way to implement that?

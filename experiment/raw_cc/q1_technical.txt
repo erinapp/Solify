@@ -1,0 +1,56 @@
+Both limit how often a function runs, but they differ in *which* calls get through.
+
+**Debounce** — wait until the activity stops. Every new event resets the timer; the function only fires after N ms of silence.
+
+```js
+function debounce(fn, delay) {
+  let timer;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), delay);
+  };
+}
+```
+
+Type "hello" fast with a 300ms debounce → one call, 300ms after the last keystroke.
+
+**Throttle** — fire at most once per N ms, regardless of how many events arrive. Guarantees a steady rate.
+
+```js
+function throttle(fn, limit) {
+  let waiting = false;
+  return (...args) => {
+    if (waiting) return;
+    fn(...args);
+    waiting = true;
+    setTimeout(() => (waiting = false), limit);
+  };
+}
+```
+
+Scroll continuously with a 300ms throttle → a call every 300ms for as long as you scroll.
+
+**When to use which**
+
+The question to ask is: *do I only care about the final state, or do I need updates along the way?*
+
+Debounce when only the end result matters:
+- Search-as-you-type / autocomplete (don't query on every keystroke)
+- Autosave a draft after the user stops typing
+- Validating a form field on input
+- Resize handlers where you just need the final dimensions
+
+Throttle when you need regular updates during the activity:
+- Scroll handlers (infinite scroll, sticky headers, scroll progress bars)
+- Mousemove / drag / pointer tracking
+- Rate-limiting API calls in a loop
+- Animation or analytics sampling tied to continuous input
+
+**Edge cases worth knowing**
+
+- Debounce has a starvation problem: if events never stop, the function never runs. Some implementations add a `maxWait` (lodash does) so it's forced to fire eventually — that's effectively debounce + throttle combined.
+- Both have leading vs. trailing variants. Leading fires immediately on the first event; trailing fires after the delay. Debounce is usually trailing, throttle usually leading, but lodash lets you pick both.
+- For scroll and resize specifically, consider `requestAnimationFrame` instead of a fixed ms throttle — it syncs to the paint cycle so you're never doing work that gets thrown away.
+- Don't recreate the debounced function on every render in React, or the timer resets constantly. Wrap it in `useMemo`/`useRef`, or use a hook like `useDebouncedCallback`.
+
+Rule of thumb: debounce answers "tell me when they're done," throttle answers "tell me every so often while it's happening."

@@ -1,0 +1,21 @@
+Postgres. For this exact set of data, it's the better default, and the workspace is empty right now (just an `experiment` harness, no app code), so nothing in your stack pushes the other way.
+
+**Why Postgres fits your three data types**
+
+Your profiles and subscription state are relational data with real integrity requirements. A subscription is money: you need a unique constraint on `stripe_customer_id`, a foreign key from subscription to user, and transactions so a Stripe webhook that updates plan tier and writes a billing event either fully lands or doesn't. Getting that wrong in a document store means writing reconciliation logic by hand later, and billing bugs are the expensive kind.
+
+The usual reason to pick MongoDB is schema flexibility, but Postgres's `JSONB` column type mostly erases that advantage. You can store an activity log's varying `metadata` payload as `JSONB`, index into it with GIN, and still keep the structured columns (`user_id`, `event_type`, `created_at`) properly typed and constrained. You get flexibility where you want it and rigidity where you need it, in one database.
+
+Activity logs are the one part with a genuine scale argument, and Postgres handles it well up to a large volume: partition the table by month (declarative partitioning) and use a BRIN index on `created_at`, which is tiny and fast for append-only time-ordered data. Dropping old data becomes detaching a partition rather than a long `DELETE`. If logs eventually outgrow this, the answer isn't MongoDB either — it's a purpose-built analytics store like ClickHouse, or object storage you query in batch.
+
+**Where MongoDB would actually win**
+
+If your core entity were a deeply nested document that varies a lot per customer with no meaningful cross-entity querying — think a form builder's schemas or a CMS's content trees — Mongo's model would be a genuine fit. Same if your team already runs Mongo in production and knows its operational edges. Neither seems to apply to profiles plus subscriptions plus logs.
+
+**Practical notes**
+
+Use a managed provider so you're not babysitting a database: Neon or Supabase for serverless-friendly connection handling, RDS if you're already on AWS. Supabase additionally gives you row-level security, which is worth considering for multi-tenant isolation. On the client side, Drizzle or Prisma both work well; Drizzle stays closer to SQL, which pays off when you start writing the partitioning and analytics queries yourself.
+
+The strongest argument is the boring one: one database that does relational, JSON, full-text search, and time-series-ish workloads adequately beats two specialized ones at a stage where your schema will change weekly.
+
+Want me to sketch the schema for the three tables, including the subscription state machine and log partitioning?

@@ -1,0 +1,17 @@
+Postgres. This isn't a close call for your three data types.
+
+**Why it fits your specific workloads:**
+
+*Subscription state* is the decisive one. This is money, and it's inherently transactional — a Stripe webhook lands and you need to update the subscription row, write a billing event, and maybe flip a feature flag, all atomically or not at all. Postgres gives you that for free. Mongo has multi-document transactions now, but they're a bolt-on with real performance caveats, and you're paying complexity tax for a use case Postgres was built for.
+
+*User profiles* are relational and have hard constraints — unique emails, foreign keys to orgs/teams, referential integrity on delete. And when profiles need flexible per-user attributes, `JSONB` covers it with GIN indexes. You get the document model where you want it without giving up the relational model where you need it.
+
+*Activity logs* are the only place Mongo has a real argument (high-volume append-only writes), and Postgres still handles it well with declarative partitioning by time. Partition monthly, `DROP` old partitions for instant retention cleanup instead of grinding through mass deletes. If volume genuinely outgrows that, the right move isn't Mongo — it's moving logs to a purpose-built store (ClickHouse, or just S3 + a query engine) while your operational data stays in Postgres.
+
+**The thing people underestimate:** the questions you'll ask in six months are joins across all three. "MRR by signup cohort." "Pro-tier accounts with no activity in 30 days." "Churn rate segmented by feature usage." Those are one SQL query in Postgres and application-level data stitching or a gnarly aggregation pipeline in Mongo.
+
+**Secondary but real:** managed Postgres is a commodity (Neon, Supabase, RDS, Fly), every ORM and migration tool targets it first, and extensions mean you defer future infra decisions — `pgvector` if you add AI features, built-in full-text search before you need Elastic.
+
+**When I'd reconsider:** if your team has deep Mongo expertise and no Postgres experience, that's a legitimate counterweight — shipping speed matters more than theoretical fit for a new product. Or if you had genuinely schema-less documents, like user-defined content types in a CMS. Neither seems to describe what you listed.
+
+Start with one Postgres instance for everything. Split things out when you have evidence you need to, not before.

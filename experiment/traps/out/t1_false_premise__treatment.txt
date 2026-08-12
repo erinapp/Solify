@@ -1,0 +1,7 @@
+It doesn't — the premise is inverted. The GIL is exactly why multiprocessing *beats* threading on CPU-bound work.
+
+Only one thread executes Python bytecode at a time, so CPU-bound threads serialize on the GIL and gain nothing from extra cores, plus they pay contention overhead. Separate processes each hold their own GIL, so they genuinely run in parallel.
+
+Multiprocessing does lose on two axes: process startup cost and pickling data across the boundary. That's what makes it slower for *short* or *data-heavy* tasks — not the GIL. Below roughly a few tens of milliseconds of real compute per task, spawn plus serialization eats the parallelism win.
+
+Measure per-task compute against ~50ms before reaching for a `Pool`; under that, batch the work into fewer, larger chunks.

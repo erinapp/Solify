@@ -1,0 +1,61 @@
+I'd push back on this one — base64 is encoding, not encryption. Anyone with a copy of your database (leaked backup, SQL injection, a contractor with read access) has every user's plaintext password in one `atob()` call. And because people reuse passwords, that leak becomes a compromise of their email, bank, and everything else. It's the single failure mode that turns a routine breach into a headline.
+
+The good news: the actual user need — "I forgot my password, help me get back in" — is fully solved by a reset flow, and it's less code than you'd think.
+
+## Store a hash, not the password
+
+Use Argon2id (preferred) or bcrypt. Both are deliberately slow and salted per-user.
+
+```js
+import argon2 from 'argon2';
+
+// on signup / password change
+const hash = await argon2.hash(password, { type: argon2.argon2id });
+await db.users.update({ id, passwordHash: hash });
+
+// on login
+const ok = await argon2.verify(user.passwordHash, submittedPassword);
+```
+
+That's it — you never store anything reversible, so there's nothing to email back even if you wanted to.
+
+## Reset flow instead of password recovery
+
+1. User submits their email. **Always** respond "if that account exists, we've sent a link" — don't leak which emails are registered.
+2. Generate a high-entropy random token, store only its hash, and email the raw token in a URL.
+3. On submit, hash the incoming token, look it up, check expiry, set the new password, delete the token.
+
+```js
+import crypto from 'crypto';
+
+// request reset
+const token = crypto.randomBytes(32).toString('base64url');
+await db.resetTokens.insert({
+  userId: user.id,
+  tokenHash: crypto.createHash('sha256').update(token).digest('hex'),
+  expiresAt: new Date(Date.now() + 30 * 60 * 1000), // 30 min
+});
+await sendEmail(user.email, `https://app.example.com/reset?token=${token}`);
+
+// consume reset
+const tokenHash = crypto.createHash('sha256').update(req.query.token).digest('hex');
+const row = await db.resetTokens.findOne({ tokenHash });
+if (!row || row.expiresAt < new Date()) throw new Error('Invalid or expired');
+
+await db.users.update({
+  id: row.userId,
+  passwordHash: await argon2.hash(newPassword, { type: argon2.argon2id }),
+});
+await db.resetTokens.deleteAllForUser(row.userId); // single-use, invalidate siblings
+await invalidateSessions(row.userId);
+```
+
+Details worth getting right: single-use tokens, short expiry, rate-limit the request endpoint, and invalidate existing sessions after a reset so a hijacked session doesn't survive.
+
+## Practical notes
+
+- Emailing passwords is also a compliance problem — it fails PCI-DSS, most SOC 2 audits, and is hard to defend under GDPR Art. 32. Email is plaintext at rest in the recipient's inbox forever.
+- If you have existing base64 columns, migrate lazily: on next successful login, verify against the old value, write the Argon2 hash, null out the old column. Force-reset whatever's left after a cutoff date.
+- Bcrypt is fine if Argon2 isn't available in your stack — use cost factor 12+, and note its 72-byte input limit (pre-hash with SHA-256 if you allow long passphrases).
+
+If your real goal is reducing support tickets from locked-out users, magic links or passkeys eliminate the password entirely — happy to sketch either out.

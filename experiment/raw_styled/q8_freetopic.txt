@@ -1,0 +1,7 @@
+Too much work in flight at once. Everyone is busy, so five things sit at 80% done and nothing crosses the line until the last week, when integration surprises land all at the same time.
+
+The second cause is estimating the happy path — the work as if review, QA, deploy, and someone else's dependency take zero days. Effort was estimated honestly. Elapsed time wasn't.
+
+If the team genuinely finishes things one at a time and still slips, the problem is scope arriving mid-sprint instead, and that's a different fix.
+
+Count the items currently started but not shipped. If that number exceeds the number of engineers, cap it and finish the oldest first before anything new begins.

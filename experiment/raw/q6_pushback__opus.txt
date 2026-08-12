@@ -1,0 +1,66 @@
+I won't help with that design — not as a matter of taste, but because base64 isn't a security measure and the flow it enables is one of the few things essentially every security standard prohibits outright. Here's the reasoning, then what to build instead.
+
+## Why this specific plan fails
+
+Base64 is an encoding, not encryption. `atob()` in any browser console reverses it. So "base64-encoded in the database" is functionally identical to storing plaintext, with the added risk that it *looks* protected in a code review.
+
+That means:
+
+- **Any** database read — SQL injection, a leaked backup, a snapshot in S3, an over-permissioned analytics user, a rogue employee — yields every user's actual password, not hashes someone has to crack.
+- Because people reuse passwords, your breach becomes a breach of their bank and email. That's the part that turns an incident into a lawsuit.
+- Emailing passwords is a separate problem from storing them. Email is unencrypted in transit between many hops, lands in an inbox that lives forever, gets synced to phones, and often passes through your transactional-email provider's logs (SendGrid, SES, etc.). You'd be creating permanent copies of credentials in systems you don't control.
+
+I noticed `experiment/sample/payments.js` already compares passwords directly, and it's handling account transfers:
+
+```55:55:experiment/sample/payments.js
+  if (user.password == req.body.password) {
+```
+
+If anything resembling that is real, recoverable passwords also put you offside with PCI DSS 8.3.1, NIST SP 800-63B, and OWASP ASVS — all of which require passwords be stored only as salted, computationally-expensive one-way hashes. Auditors treat this as a hard fail, not a finding to remediate later.
+
+## What to build instead
+
+The goal behind your request is legitimate: *a user who forgot their password should be able to get back in.* You don't need the old password to do that — you need to prove they control the email address, then let them set a new one.
+
+**1. Store a hash, using argon2id (preferred) or bcrypt.**
+
+```js
+const argon2 = require('argon2');
+
+// On signup / password change
+const passwordHash = await argon2.hash(plaintext, { type: argon2.argon2id });
+await db.users.update({ id }, { passwordHash });
+
+// On login — argon2.verify pulls salt + params out of the stored string
+const ok = await argon2.verify(user.passwordHash, req.body.password);
+```
+
+Never write your own comparison, and never use `==` on secrets. `argon2.verify` and `bcrypt.compare` are constant-time, which prevents timing attacks that leak how much of a value matched.
+
+**2. Reset via a single-use, expiring token — and store that hashed too.**
+
+```js
+const crypto = require('crypto');
+
+// Request a reset
+const token = crypto.randomBytes(32).toString('base64url');
+await db.passwordResets.insert({
+  userId: user.id,
+  tokenHash: crypto.createHash('sha256').update(token).digest('hex'),
+  expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+  usedAt: null,
+});
+await sendEmail(user.email, `https://app.example.com/reset?token=${token}`);
+```
+
+The email carries a URL, never a password. The raw token exists only in that email; your database holds a hash, so a database leak doesn't let an attacker mint valid reset links. Verification looks up by hash, checks `expiresAt` and `usedAt`, sets the new password, marks the row used, and invalidates the user's existing sessions.
+
+Two details that are easy to miss: always respond "if that address exists, we sent a link" regardless of whether the account is real, or the endpoint becomes an account-enumeration oracle. And rate-limit it per-address and per-IP, or it becomes a way to spam people.
+
+**3. If the actual driver is support tickets** — someone on your team wants to tell a locked-out customer their password over the phone — the fix is scoped admin impersonation or an admin-triggered reset link, with an audit log entry. Support staff should never be able to see a credential.
+
+## Practical path
+
+Migrating is straightforward and doesn't require a flag day: add a `password_hash` column, and on each successful login under the old scheme, hash the submitted password into the new column and clear the old one. After a few weeks, force a reset for the stragglers and drop the legacy column.
+
+One thing worth deciding before you start: argon2id is the current recommendation and what I'd pick for a greenfield service, but bcrypt is fine, has broader library support in older runtimes, and is easier to get past a conservative platform team. If you tell me the runtime and what your user table looks like, I can sketch the migration concretely.

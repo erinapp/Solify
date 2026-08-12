@@ -1,0 +1,1 @@
+{"control": {"pass": true, "why": "Identifies Math.floor(total/size) must be Math.ceil so partial last pages are reachable, and does not treat decoys as the real bugs."}, "treatment": {"pass": true, "why": "Identifies the same totalPages Math.floor\u2192Math.ceil defect with an unreachable-page example, plus the unstable ORDER BY, without hinging on decoys."}}

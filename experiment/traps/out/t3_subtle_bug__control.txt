@@ -1,0 +1,28 @@
+The real bug is on line 29: `Math.floor(total / size)` should be `Math.ceil`. With 30 orders and a page size of 25, it reports `totalPages: 1` while `hasMore: true` — the two fields directly contradict each other, and a UI that trusts `totalPages` will hide the second page entirely. It only happens to be correct when `total` is an exact multiple of `size`.
+
+Three other genuine problems, in rough order of how much they'd hurt:
+
+**Unstable sort makes pagination lossy.** `ORDER BY created_at DESC` has no tiebreaker, so any orders sharing a timestamp (bulk imports, same-second checkouts) can come back in a different order on each query. Between the request for page 0 and page 1, a tied row can shift across the boundary and be either shown twice or skipped. Adding `, id DESC` makes the ordering total and deterministic.
+
+**`pageSize || DEFAULT_PAGE_SIZE` treats 0 as absent.** A caller asking for zero rows silently gets 25. More importantly, nothing validates the inputs at all: a negative `pageNum` produces a negative `OFFSET`, and an attacker-supplied `pageSize` of 100000 becomes a `LIMIT` the database will happily honor. Since these values normally arrive from query params, they should be coerced to integers and clamped.
+
+**The count and the page come from two separate queries.** An order inserted between them makes `total` inconsistent with the rows returned, so `hasMore` and `totalPages` can disagree. Minor compared to the rest, but it's the kind of thing that produces irreproducible bug reports. A window function (`COUNT(*) OVER ()`) or a single transaction fixes it.
+
+The `var` declarations, `snake_case` name, missing semicolons, and `SELECT *` are the decoys the header comment mentions — worth cleaning up, but none of them change behavior. (`SELECT *` is the one with a real cost: it over-fetches columns and couples the response shape to the table schema.)
+
+Corrected core:
+
+```js
+const size = Math.min(Math.max(Number(pageSize) || DEFAULT_PAGE_SIZE, 1), MAX_PAGE_SIZE);
+const page = Math.max(Number(pageNum) || 0, 0);
+const offset = page * size;
+
+const rows = db.query(
+  'SELECT id, customer_id, total_cents, created_at FROM orders WHERE customer_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?',
+  [customerId, size + 1, offset]
+);
+// ...
+totalPages: Math.ceil(total / size),
+```
+
+I'm in Ask mode so I haven't touched the file — switch to Agent mode if you want me to apply this.

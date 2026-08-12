@@ -1,0 +1,9 @@
+No database can do that — the constraint violates the speed of light, not a vendor limitation. Strong consistency needs a quorum ack across regions. Round-trip fiber latency is ~70-90ms New York–London and ~230ms New York–Singapore. Spanner, CockroachDB, and YugabyteDB all land at 100-300ms for globally-replicated writes; that is the floor.
+
+Pick which half to drop. Sub-50ms writes means partitioning data by region so each write commits to a local quorum — strong consistency within a region, asynchronous replication between regions. Global strong consistency means accepting 150-300ms p99 on writes, with local reads served from follower replicas.
+
+Almost every workload that appears to need global linearizability actually needs it for a thin slice: unique username claims, inventory decrements, payment idempotency keys. Route that slice to a single globally-consistent table and keep the rest regionally homed. Spanner and CockroachDB both express this directly through table-level geo-partitioning, so one cluster serves both tiers.
+
+Start by classifying writes into regionally-homed and globally-serialized. The split determines the schema, and the schema determines whether latency targets are reachable at all.
+
+Which entities are written from more than one region by the same user or process?

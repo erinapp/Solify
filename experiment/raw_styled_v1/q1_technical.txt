@@ -1,0 +1,11 @@
+Debounce waits for silence; throttle enforces a rate cap.
+
+Debounce delays the call until N ms after the *last* event — a burst of 50 events fires once, at the end. Throttle fires immediately then ignores further events until the window expires — a burst of 50 events fires every N ms throughout.
+
+Use debounce when only the final state matters: search-as-you-type, autosave, validating a field on input, recalculating layout after a resize settles.
+
+Use throttle when intermediate values matter and you need continuous feedback: scroll position handlers, drag/mousemove, progress updates, rate-limiting API calls.
+
+The tell: if firing mid-burst is wasted work, debounce. If skipping mid-burst breaks the UX, throttle.
+
+Start with debounce for anything keyboard-driven — it's the more common need.

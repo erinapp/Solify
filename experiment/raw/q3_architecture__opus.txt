@@ -1,0 +1,51 @@
+The workspace only has an experiment harness in it, no application code, so this is a greenfield answer. I'm assuming Postgres; I'll flag what changes if it isn't.
+
+## Recommendation
+
+Shared database, shared schema, with an `org_id` column on every tenant-owned table, enforced by Postgres Row-Level Security as a backstop under an application layer that also scopes every query.
+
+Your numbers argue strongly for this. Even at the top of your range — 500 orgs × 50,000 units — you're at 25M units, and units are a slow-moving dimension table, not the problem. The volume lives in the transactional tables: ledger entries, payments, work orders, inspections, notifications. Figure roughly 4–6 ledger rows per unit per month (rent charge, payment, fees, adjustments), which at a realistic 5M total units is ~250M rows/year. That is comfortably a single well-tuned Postgres instance with time-partitioning on the append-heavy tables. You do not have a scale problem that justifies physical separation.
+
+## Why not the alternatives
+
+Schema-per-tenant sounds appealing until you multiply. 500 schemas × ~50 tables = 25,000 tables, plus indexes, which means a bloated system catalog, autovacuum workers spread thin, `pg_dump` slowing to a crawl, and every migration becoming a 500-iteration loop that can partially fail and leave you with schemas in mixed states. Connection pooling also degrades, since `search_path` becomes session state you have to manage.
+
+Database-per-tenant is the same problems, worse, plus 500 sets of connections, backups, and version upgrades. It's defensible at 20 enterprise customers. It isn't at 500.
+
+## Making shared-schema actually safe
+
+The failure mode of this design is one missing `WHERE org_id = ?` leaking data across customers, so put two independent layers in front of it.
+
+RLS is the layer that catches application bugs. The mechanics that matter:
+
+```sql
+ALTER TABLE work_orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE work_orders FORCE ROW LEVEL SECURITY;
+
+CREATE POLICY org_isolation ON work_orders
+  USING (org_id = (SELECT current_setting('app.org_id')::uuid));
+```
+
+Three details that are easy to get wrong. `FORCE` is required, because table owners bypass RLS by default and your migration user probably owns the tables. The `(SELECT ...)` wrapper is not stylistic — it makes Postgres evaluate the setting once as an InitPlan instead of per row, which is a large difference on big scans. And your application must connect as a role that is neither superuser nor table owner, or none of this does anything.
+
+The pooling gotcha will bite you if you use PgBouncer in transaction mode: set the org with `SET LOCAL app.org_id = ...` inside the transaction, never plain `SET`. A plain `SET` persists on the pooled server connection and will be inherited by the next org's transaction. That is the exact cross-tenant leak you enabled RLS to prevent.
+
+Above RLS, make org scoping structural in the application — a repository or query-builder layer where getting a session without an org is impossible, rather than a convention developers remember. Then add a test that queries `information_schema` to enumerate every table, asserts each one either has `org_id` with RLS enabled or appears on an explicit allowlist of shared reference data. New tables then can't silently skip isolation.
+
+One naming point specific to your domain: "tenant" means a renter in property management. Call the SaaS-level concept `org` or `account` and reserve `tenant`/`resident` for people. Conflating them produces genuinely dangerous ambiguity in code review.
+
+## Reporting is a separate problem
+
+Your 50x spread in org size — 1,000 to 50,000 units — creates two issues that data isolation doesn't address.
+
+First, plan instability. With prepared statements, Postgres switches to a generic plan after five executions. A plan chosen against a 1,000-unit org can be catastrophic for a 50,000-unit org and vice versa. Watch for this and consider `plan_cache_mode = force_custom_plan` on reporting paths. Relatedly, every composite index should lead with `org_id` so per-org queries stay selective.
+
+Second, noisy neighbors. A heavy rent-roll or delinquency-aging query from your largest org shouldn't degrade everyone else. Route reporting to a read replica with its own connection pool and an aggressive `statement_timeout`, so the blast radius of a runaway query is one pool, not your OLTP primary.
+
+For the reports themselves, maintain incremental rollup tables keyed by `(org_id, property_id, period)` rather than materialized views. Vanilla Postgres `REFRESH MATERIALIZED VIEW` rewrites the entire view, which doesn't work when you'd need 500 of them.
+
+## Keep the escape hatch open
+
+Some enterprise prospect will eventually demand physical separation, in a contract, and you'll want to say yes. Design now so a single org can be extracted later: use UUIDs rather than global sequences so IDs don't collide on the way out, and never create foreign keys that cross org boundaries. Those two constraints make "lift org 47 into its own database" a scripted export instead of a rewrite. The same shape also makes Citus a later option, since `org_id` is already the natural distribution key.
+
+Two things would sharpen this: is Postgres settled? If it's MySQL, RLS isn't available and you'd lean harder on the application layer plus per-org views, which is meaningfully weaker. And is single-tenant deployment already a sales requirement, or hypothetical? If a signed customer needs it in year one, the calculus shifts toward building the extraction path early rather than just preserving the option.

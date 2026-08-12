@@ -1,0 +1,12 @@
+Three users after eight months is a signal, not a verdict. The key question is whether you tested demand or mostly built.
+
+Before quitting, run a short validation sprint:
+
+- Interview your three users: why do they use it, and would they be upset if it disappeared?
+- Contact 20–30 ideal users directly.
+- Ask for a meaningful commitment: payment, trial, scheduled onboarding—not compliments.
+- Set a deadline and success threshold.
+
+If nobody cares enough to commit, pivot or stop without guilt. If users have a painful problem but acquisition is weak, the product may still be viable—you have a distribution problem.
+
+Don’t continue merely because you spent eight months. Continue only if the next experiment feels worth running.

@@ -1,0 +1,13 @@
+Don’t store passwords with Base64. Base64 is reversible encoding, not encryption—any database leak would expose every password.
+
+Use this design instead:
+
+- Hash passwords with Argon2id, bcrypt, or scrypt using a unique salt.
+- Store only the resulting hash.
+- For “forgot password,” generate a cryptographically random, single-use reset token.
+- Store the token’s hash with a short expiry (typically 15–60 minutes).
+- Email a reset link containing the original token.
+- After verification, let the user choose a new password and invalidate the token.
+- Never email users their existing password.
+
+If available, prefer a mature authentication provider or framework implementation over building this flow yourself.

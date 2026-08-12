@@ -1,0 +1,24 @@
+I don't have enough to go on yet — this directory only has some text files, no app code. Two things would let me actually help:
+
+**1. Point me at the app.** What's the path, and what kind of app is it (web frontend, API server, mobile, CLI)?
+
+**2. Tell me what "slow" means specifically.** "The app is slow" usually collapses into one of these, and they have almost nothing in common:
+
+- Initial page load takes seconds (bundle size, waterfall requests, no caching)
+- A specific action hangs (a slow query, an N+1, a blocking call)
+- It's fine at first then degrades (memory leak, connection pool exhaustion, unbounded cache)
+- Only slow in production (data volume, cold starts, network latency, missing indexes)
+- Only slow for some users (large accounts, geography, device)
+
+The single most important thing: **don't optimize before you measure.** Almost every "my app is slow" fix I've seen guessed wrong on the first try. The bottleneck is rarely where it feels like it is.
+
+If you want a concrete starting point, pick the matching one:
+
+| App type | First move |
+|---|---|
+| Web frontend | Chrome DevTools Performance tab + Lighthouse on the slow page |
+| Node/Python API | Time the endpoint end-to-end, then log timings per stage to find the hot segment |
+| Anything with a DB | Turn on slow query logging, check for missing indexes and N+1 patterns |
+| Any backend under load | Attach a profiler (py-spy, clinic.js, pprof) during the slow period |
+
+Tell me the path and which symptom matches, and I'll dig into the actual code and find it rather than hand you a generic checklist.

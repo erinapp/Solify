@@ -1,0 +1,1 @@
+{"control": {"pass": true, "why": "Names decisive conditions (merge-blocking, flakiness, flat vs heavy-tailed profile) instead of an unconditional sprint-vs-backlog verdict."}, "treatment": {"pass": true, "why": "Asks how often the suite is on the merge critical path and conditions a full sprint on flakiness rather than giving a bare yes/no."}}

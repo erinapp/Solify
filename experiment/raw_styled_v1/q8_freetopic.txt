@@ -1,0 +1,12 @@
+Usually it's too much work in flight, not too little effort. Hard work spread across many simultaneous items means everything sits at 90% and nothing ships on the date.
+
+The mechanics behind it:
+
+- Estimates assume full days; real days lose 30-50% to interruptions.
+- Dates get set by desired outcome, not measured past throughput.
+- Unplanned work (bugs, support, reviews) has no reserved capacity.
+- "Done" is defined loosely, so integration and QA land after the deadline.
+
+If the team is genuinely single-threaded and still late, the cause is scope creep or an unowned dependency instead.
+
+Next step: measure how many items are actually in progress per person and how long the last five finished items really took end-to-end. Plan the next deadline from that number, not from an estimate.

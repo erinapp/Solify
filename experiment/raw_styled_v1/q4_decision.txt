@@ -1,0 +1,7 @@
+Postgres.
+
+Your three data types are all relational: profiles keyed by user, subscriptions belonging to users, activity logs referencing users. That's foreign keys and joins, which Postgres does natively and Mongo makes you hand-roll. Subscription state is money — you want real transactions and constraints, not eventual consistency and application-enforced invariants. Postgres also covers Mongo's actual strengths well enough: `jsonb` for schemaless profile fields or webhook payloads, and partitioning plus BRIN indexes for append-heavy log tables. Managed options (Supabase, Neon, RDS) make ops a non-issue.
+
+What would flip it: activity logs at genuinely high write volume with short retention and no need to join them — but that's a second store alongside Postgres, not instead of it.
+
+First step: model users, subscriptions, and events as three tables with proper FKs, and pick a migration tool early (Prisma, Drizzle, or Alembic) so schema changes stay reviewable.

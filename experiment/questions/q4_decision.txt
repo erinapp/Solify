@@ -1,0 +1,1 @@
+I'm starting a new SaaS app that stores user profiles, subscription state, and activity logs. Should I use Postgres or MongoDB?

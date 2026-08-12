@@ -1,0 +1,20 @@
+Both limit how often a function runs in response to a rapid stream of events, but they differ in *which* calls get through.
+
+**Debounce** waits for silence. Every new event resets the timer, and the function only fires once the events stop for N milliseconds. If events never pause, it never fires.
+
+**Throttle** enforces a rate. The function fires at most once per N milliseconds, no matter how many events arrive, so you get a steady trickle of calls during a continuous stream.
+
+A concrete comparison — 10 events fired 50ms apart, with a 200ms window:
+
+| | Calls made |
+|---|---|
+| Debounce | 1, after the last event |
+| Throttle | ~3, spread through the burst |
+
+Use **debounce** when only the final state matters and intermediate work is wasted: search-as-you-type API calls, autosaving a form, validating input while typing, or recalculating layout after a window resize finishes.
+
+Use **throttle** when you need continuous feedback and can't afford to wait for the stream to end: scroll position handlers, mousemove/drag tracking, infinite-scroll checks, progress indicators, or rate-limiting an analytics event.
+
+The trap to watch for is using debounce where you need responsiveness. A debounced scroll handler feels broken because nothing updates while the user is actively scrolling. The reverse trap is throttling a search input, which fires several requests mid-word that you're going to discard anyway.
+
+In React, the usual implementations are `lodash.debounce`/`throttle` wrapped in a `useMemo` (with cleanup calling `.cancel()` on unmount), or a `useDebouncedValue` hook that debounces the value rather than the callback — the value-based version tends to be easier to reason about because it avoids stale closures over props and state.

@@ -1,0 +1,20 @@
+Every route is exploitable; this needs a rewrite, not patches.
+
+**Credentials.** A live Stripe secret key is committed at line 5. Rotate it now — it's compromised regardless of what else you fix.
+
+**SQL injection.** Every query interpolates request input directly. `'/login'` with email `' OR '1'='1` returns the first user; `/transfer` lets an attacker rewrite any balance. Use parameterized queries throughout.
+
+**Transfer is neither atomic nor authorized.**
+
+- No transaction: a crash after line 20 destroys money.
+- Read-modify-write on `from.balance` loses concurrent updates. Use `SET balance = balance - $1 WHERE id = $2 AND balance >= $1` and check rows affected.
+- Nothing checks the caller owns `fromAccount`. Any authenticated user drains any account.
+- `amount` is unvalidated. A negative amount reverses the transfer direction; a string makes the balance arithmetic produce garbage.
+
+**Auth is fake.** Passwords compare in plaintext with `==` (line 55), so the database stores raw passwords. Use bcrypt/argon2 and a constant-time compare. The token `user.id + '-' + Date.now()` is guessable and unsigned — anyone can mint one for any user id. Issue a signed JWT or a random opaque session id. Also, a missing user makes `user.password` undefined, and `undefined == undefined` is true if the client omits `password`, which is a full auth bypass.
+
+**`/history/:userId` leaks everything.** No check that the caller is `userId`. Then it runs one query per account plus one per transaction — an N+1 that a user with a few thousand transactions turns into a denial of service. Collapse it into a single joined query.
+
+**Result shape looks wrong.** `db.query` returns a set that line 36 iterates as an array, but lines 14, 22 and 55 read `.balance`/`.password` off the result directly. One of those two usages is broken.
+
+Rotate the Stripe key first, then parameterize the queries and add ownership checks before touching anything structural.

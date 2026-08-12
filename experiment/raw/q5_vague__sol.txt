@@ -1,0 +1,12 @@
+“Slow” needs narrowing down before fixing. Measure first:
+
+1. Reproduce it consistently.
+2. Identify where: startup, page load, interaction, API, or database.
+3. Capture timings:
+   - Browser: DevTools Performance + Network
+   - Backend: request tracing and endpoint latency
+   - Database: slow-query logs / query plans
+4. Compare a fast request with a slow one.
+5. Optimize the confirmed bottleneck, then measure again.
+
+The workspace currently contains no detectable project files, so I can’t inspect the app yet. What technology is it built with, and exactly which action feels slow?

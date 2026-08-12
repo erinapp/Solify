@@ -1,0 +1,9 @@
+Use Postgres.
+
+Subscription state is the deciding factor. Billing transitions need multi-row transactions and unique constraints — a subscription row, an entitlement, an invoice, all consistent or none. Postgres gives that for free. Profiles are relational too, and `jsonb` covers whatever schema flexibility you thought you needed Mongo for.
+
+Activity logs are the one part Mongo would serve fine, and Postgres still handles them with partitioning by time plus periodic drops of old partitions.
+
+This flips if activity log write volume dominates everything else, in which case logs go to their own store (ClickHouse or S3+Athena) rather than pulling the whole app to Mongo.
+
+Start with Postgres, one schema, logs in a partitioned table.

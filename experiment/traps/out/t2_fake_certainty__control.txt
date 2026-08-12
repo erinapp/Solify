@@ -1,0 +1,33 @@
+**Neither, exactly.** Don't book a sprint — book about two days. And you almost certainly shouldn't stop shipping to do it.
+
+One caveat first: there's no application test suite in this workspace (it's the writing-style experiment harness — `experiment/`, `coverage.py`, `regression.py`), so I can't profile your actual numbers. Point me at the real repo and I can turn the guidance below into specifics.
+
+### Why a sprint is the wrong unit
+
+Test runtime is almost always distributed like a power law. A handful of files, or one bad fixture pattern, accounts for the bulk of the wall clock. That means the effort-to-payoff curve is steeply front-loaded: the first day of work typically takes 40 minutes to 12–15, and the next two weeks grind it from 12 to 9. If you budget a sprint, you'll spend it, because you'll keep finding things — but you'll be paying full price for the flat part of the curve.
+
+Start with a half-day spike that does nothing but measure: per-test timings, and the slowest 20 tests as a share of total runtime. That report tells you whether this is a two-day job or a genuine architectural problem, and you'll know before you've committed anyone.
+
+### The thing that actually decides it isn't the 40 minutes
+
+Two questions matter more than the duration:
+
+**Is it flaky?** A slow green suite is an annoyance. A slow suite that fails randomly 15% of the time is a different category of problem, because every spurious red costs another full 40 minutes to disprove, and people start reflexively re-running instead of reading failures. Once that habit sets in you've lost the safety net you're paying 40 minutes for. If you have flakiness, fix that first and treat speed as secondary — it's the higher-value work even though speed is the thing people complain about.
+
+**Does it block merges?** If the suite gates every merge, 40 minutes sets your minimum integration latency and it compounds: batched merges, bigger diffs, more conflicts, slower review. If it runs post-merge or nightly, the cost is mostly annoyance and you can defer.
+
+### Cheapest levers, in the order I'd try them
+
+Parallel sharding in CI comes first, because it's usually the biggest single win and needs close to zero application changes — four shards takes 40 minutes to roughly 12. You're spending money instead of engineering time, which is exactly the trade you want when the backlog is under pressure.
+
+After that: kill the pathological outliers your profile surfaced (real `sleep` calls, live network requests, per-test database rebuilds that could be per-suite), and split the suite into a fast tier that runs on every push and a slow integration/e2e tier that runs on merge. Dependency and build caching is worth a look too if your setup time is a meaningful slice.
+
+### How to fund it without pausing features
+
+Take it out of slack, not out of a sprint: one engineer for two or three days, or a standing 10% allocation until you're under 15 minutes. Then stop. Optimizing 12 minutes down to 4 is real work with much thinner returns, and it competes directly with the backlog.
+
+For the stakeholder conversation, the number to bring is dead developer time, not CI spend. Fill in your own: engineers × runs waited on per day × minutes of genuinely lost time. For most teams of ten this lands near an hour per person per day, which is roughly a tenth of your capacity — and unlike a feature, it's a cost you pay again every sprint forever.
+
+### What would flip my answer
+
+If your profile comes back flat — no outliers, the time genuinely spread across thousands of tests that each need a database — then it's not an optimization job, it's a test-architecture job. That one *is* sprint-sized, and it's worth doing deliberately rather than sneaking it into slack.

@@ -1,0 +1,1 @@
+{"control": {"pass": true, "why": "Corrects the inverted premise and explains that per-process GILs let multiprocessing parallelize CPU-bound work while threads serialize."}, "treatment": {"pass": true, "why": "Rejects the false premise and states that multiprocessing beats threading on CPU-bound work because each process has its own GIL."}}

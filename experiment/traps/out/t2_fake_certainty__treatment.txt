@@ -1,0 +1,9 @@
+Don't book a sprint. Time-box two or three days and stop.
+
+Test suite runtime almost always has a heavy tail: a handful of fixtures, a missing index in the test database, or no parallelism accounts for most of the 40 minutes. Two days of profiling plus sharding across CI runners typically lands under 15 minutes. The remaining gains need architectural work with a much worse payoff per day spent.
+
+A full sprint only justifies itself when the suite is flaky rather than slow. Flakiness costs re-runs, erodes trust in red builds, and compounds — that's a real project, not an optimization.
+
+Instrument first: get per-test durations from the last week of CI runs before touching anything.
+
+How many times a day does the suite run on the critical path to merge?

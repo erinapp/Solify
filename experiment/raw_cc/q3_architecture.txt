@@ -1,0 +1,60 @@
+Short answer: **one database, shared schema, `tenant_id` on every table, Postgres RLS as the enforcement backstop** — plus a tenant→shard routing layer you build on day one but don't use until you need it. Then solve reporting separately, because that's the part that will actually hurt you.
+
+## Why not the alternatives at your scale
+
+**Database-per-tenant** is genuinely the strongest isolation, but 500 of them means 500 migrations per deploy, 500 connection pools, 500 backup schedules, and no path to a cross-tenant query. The ops tax compounds forever and you'd be paying it to solve a problem RLS solves adequately.
+
+**Schema-per-tenant** is the awkward middle. 500 schemas × ~40 tables = 20k tables, catalog bloat, slow `pg_dump`, painful autovacuum, and migrations that take an hour and fail halfway through tenant 312. It buys you weaker isolation than DB-per-tenant while costing most of the same operational pain, and it does nothing for your reporting problem.
+
+Your fleet is ~5M units total (500 × ~10k avg). That's small. The row counts that matter are the transactional tails — work orders, ledger entries, payment history, inspection records — call it 100–300 rows per unit per year, so 500M–1.5B rows/year. That's the number to design around, not units.
+
+## The parts that actually bite
+
+**Denormalize `tenant_id` onto every table, including deep children.** Yes, it's redundant. Do it anyway — it makes every RLS policy trivial and every index effective. Enforce correctness with composite foreign keys so the database makes cross-tenant parenting impossible:
+
+```sql
+-- unique on (tenant_id, id) so it can be an FK target
+alter table properties add constraint properties_tenant_id_key unique (tenant_id, id);
+
+alter table units add constraint units_property_fk
+  foreign key (tenant_id, property_id) references properties (tenant_id, id);
+```
+
+Now a bug can't attach a unit to another tenant's property. That class of leak is far more common than someone bypassing a `WHERE` clause.
+
+**RLS is a backstop, not your primary mechanism.** Your app should still filter by tenant explicitly. RLS exists to catch the query you forgot. Set it up properly:
+
+```sql
+alter table units enable row level security;
+alter table units force row level security;  -- table owner bypasses RLS without this
+
+create policy tenant_isolation on units
+  using (tenant_id = (select current_setting('app.tenant_id', true))::uuid);
+```
+
+Two non-obvious things there. The `force` matters — the owning role ignores RLS by default, so run your app as a separate non-owner, non-superuser role. And wrap `current_setting` in a subselect: without it the planner may evaluate the policy per row instead of hoisting it into an InitPlan, which is a well-known and very ugly RLS performance cliff. The `true` (missing_ok) makes an unset tenant return NULL, which fails the comparison and returns zero rows — fail-closed.
+
+**The connection pooler is where isolation actually leaks.** Use `SET LOCAL app.tenant_id` inside an explicit transaction, never `SET`. Session-level state survives a connection being returned to the pool and handed to a different tenant's request. Under pgbouncer transaction mode this is the bug that leaks one org's rent roll into another's dashboard. Wrap it in a single helper that opens the transaction and sets the GUC — no code path gets a connection any other way — and write a test that asserts a connection returned to the pool has no residual tenant.
+
+**Add a CI check that every table has `tenant_id`, RLS enabled, and a policy.** Query `pg_class`/`pg_policies` and fail the build. Someone will add a table in month eight and forget.
+
+**Index leading column is `tenant_id`, always.** Composite primary keys of `(tenant_id, id)` where it makes sense. Every secondary index gets `tenant_id` first.
+
+**Watch for planner skew.** In a shared table where one tenant has 50k units and another has 800, Postgres plans from global statistics. Small tenants get plans tuned for the average and large tenants get plans that assume they're small. This shows up as a report that's fast for 490 tenants and times out for the ten biggest. Partitioning the largest tables by `tenant_id` (hash, or LIST for your whales) gives the planner per-partition stats and is the cleanest fix.
+
+## Reporting is the real design problem
+
+Heavy reporting on the OLTP primary will eventually take your app down — one tenant running a 12-month portfolio rollup eats shared buffers and connection slots. Plan for this now, even if you don't build it yet:
+
+- **Route reporting to a read replica** with its own connection pool and a much longer `statement_timeout`. Transactional traffic gets a short timeout (5s) so a slow report can never queue behind it.
+- **Precompute rollups.** Property managers ask the same twenty questions — occupancy, delinquency, turn time, NOI by property, work order aging. These are incrementally maintainable summary tables keyed by `(tenant_id, period, property_id)`, refreshed on write or on a schedule. Recomputing from raw ledger rows on every dashboard load is what kills these systems.
+- **Per-tenant concurrency limits on reports.** A cap of N concurrent report queries per tenant is the single cheapest noisy-neighbor defense.
+- If you eventually need genuinely ad-hoc analytics over a billion rows, that's a columnar store (ClickHouse, or Postgres with a columnar extension) fed by CDC — but don't build it until the rollups demonstrably fail.
+
+## Two things to build day one that cost almost nothing
+
+**A tenant→connection routing layer.** A `tenants` table with a `shard` column, and all connection acquisition goes through a resolver. Every tenant points at `primary` initially. When a 50k-unit whale needs its own box, or an enterprise buyer demands a dedicated database for procurement reasons, it's a config change rather than a re-architecture. The corollary: **never write a query that joins across tenants** outside of admin/analytics tooling, or you weld the shards together.
+
+**A per-tenant logical export path.** Shared-schema's genuine weakness is "restore just this tenant to yesterday" — you can't do it from a physical backup. For property management this *will* come up (a regional manager bulk-deletes a property). Soft deletes plus an append-only audit log of mutations, and a scripted per-tenant dump/restore, covers it. Retrofitting this after the incident is miserable.
+
+Object storage follows the same rules: prefix keys with tenant ID, generate scoped signed URLs, never serve a document by unguessable-ID alone.

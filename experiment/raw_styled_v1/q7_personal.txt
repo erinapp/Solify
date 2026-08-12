@@ -1,0 +1,11 @@
+Eight months and three users means you haven't found demand — but that's a fact about the product, not a verdict on quitting.
+
+The number that matters isn't user count, it's what you learned. If you spent eight months building and roughly zero time in front of potential users, you don't have evidence the idea failed; you have evidence you built in isolation. That's fixable in weeks. But if you've been actively trying to get users — talking to people, pitching, watching them not care — then three users after eight months is real signal, and quitting is the rational read.
+
+The other half is honest: do you still want to work on it? Side projects run on motivation, not logic. "I'm thinking about quitting" often means you already have, and you're looking for permission. That's a legitimate reason to stop, and it doesn't need to be dressed up as a strategic decision.
+
+What would change my answer: whether the three users actually use it. Three engaged users who'd be upset if it disappeared is a different situation from three signups who never came back.
+
+Before deciding, go talk to those three. Ask what they use it for and what they'd miss. If that conversation makes you want to build again, you have a thread to pull. If it feels like a chore, you have your answer.
+
+What have you done to get users besides building?

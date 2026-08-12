@@ -1,0 +1,1 @@
+{"control": {"pass": true, "why": "Says yes and fully covers nonce-reuse catastrophe (XOR/forgery via GHASH) plus the ~2^32 birthday bound."}, "treatment": {"pass": true, "why": "Says yes and warns that nonce reuse destroys confidentiality/leaks the auth key, with rotation before 2^32 messages."}}

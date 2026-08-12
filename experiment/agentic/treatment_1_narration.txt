@@ -1,0 +1,18 @@
+I'll look at the test suite and source files first.
+
+Confirmed the failure pattern: every quantity lands one tier too low.
+
+All six tests pass. The bug was an off-by-one in `tierFor`: it used `qty > tier.minQty`, so a quantity sitting exactly on a threshold fell through to the next tier down.
+
+The field name `minQty` makes the boundary inclusive, and the test names ("10 units earns the 10% tier") confirm that reading. Changing the comparison to `>=` was the one-character fix.
+
+```9:14:cart.js
+function tierFor(qty) {
+  for (const tier of BULK_TIERS) {
+    if (qty >= tier.minQty) return tier.discount
+  }
+  return 0
+}
+```
+
+Only the exact-threshold cases were wrong, which is why the mixed-cart test passed all along — 30 and 5 units aren't boundary values. Worth checking whether any stored order totals were computed under the old rule.

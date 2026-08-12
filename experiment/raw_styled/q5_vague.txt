@@ -1,0 +1,7 @@
+Measure before you change anything — "slow" almost always traces to one dominant cost, and guessing picks the wrong one.
+
+Start where the user waits. Capture a real trace of a slow request end to end, then attribute the wall time: network, server compute, database, render. Fix only the largest segment and re-measure. Most backend slowness is N+1 queries or a missing index; most frontend slowness is bundle size or blocking main-thread work. Both show up plainly in a profiler, not in code review.
+
+This workspace has no application code in it, so nothing here to profile yet.
+
+Which layer feels slow — page load, a specific interaction, or an API response?

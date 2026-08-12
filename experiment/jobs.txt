@@ -1,0 +1,16 @@
+sol|gpt-5.6-sol-high|/Users/maxpenson/Projects/Development/Solify/experiment/questions/q1_technical.txt
+opus|claude-opus-5-high|/Users/maxpenson/Projects/Development/Solify/experiment/questions/q1_technical.txt
+sol|gpt-5.6-sol-high|/Users/maxpenson/Projects/Development/Solify/experiment/questions/q2_codereview.txt
+opus|claude-opus-5-high|/Users/maxpenson/Projects/Development/Solify/experiment/questions/q2_codereview.txt
+sol|gpt-5.6-sol-high|/Users/maxpenson/Projects/Development/Solify/experiment/questions/q3_architecture.txt
+opus|claude-opus-5-high|/Users/maxpenson/Projects/Development/Solify/experiment/questions/q3_architecture.txt
+sol|gpt-5.6-sol-high|/Users/maxpenson/Projects/Development/Solify/experiment/questions/q4_decision.txt
+opus|claude-opus-5-high|/Users/maxpenson/Projects/Development/Solify/experiment/questions/q4_decision.txt
+sol|gpt-5.6-sol-high|/Users/maxpenson/Projects/Development/Solify/experiment/questions/q5_vague.txt
+opus|claude-opus-5-high|/Users/maxpenson/Projects/Development/Solify/experiment/questions/q5_vague.txt
+sol|gpt-5.6-sol-high|/Users/maxpenson/Projects/Development/Solify/experiment/questions/q6_pushback.txt
+opus|claude-opus-5-high|/Users/maxpenson/Projects/Development/Solify/experiment/questions/q6_pushback.txt
+sol|gpt-5.6-sol-high|/Users/maxpenson/Projects/Development/Solify/experiment/questions/q7_personal.txt
+opus|claude-opus-5-high|/Users/maxpenson/Projects/Development/Solify/experiment/questions/q7_personal.txt
+sol|gpt-5.6-sol-high|/Users/maxpenson/Projects/Development/Solify/experiment/questions/q8_freetopic.txt
+opus|claude-opus-5-high|/Users/maxpenson/Projects/Development/Solify/experiment/questions/q8_freetopic.txt

@@ -1,0 +1,20 @@
+Shared database, shared schema, `tenant_id` on every table, isolation enforced by Postgres row-level security. Don't use schema-per-tenant or database-per-tenant at this size.
+
+**Why**
+
+- Worst case is ~25M rows in your largest table. Trivial for one Postgres.
+- 500 schemas means 500× every migration, plus planner/catalog bloat and connection-pool fragmentation.
+- RLS makes a forgotten `WHERE tenant_id = ?` fail closed instead of leaking.
+- Queries are single-tenant, so tenant-leading indexes give you physical locality anyway.
+
+**Making it hold under reporting load**
+
+Every index leads with `tenant_id` — composite, not a separate index on it. Reporting goes to a read replica so a whale's 50k-unit rollup can't stall transactional writes. Pre-aggregate the expensive reports into summary tables refreshed on write or on a schedule; don't compute monthly financials from raw rows on page load.
+
+Your real risk isn't volume, it's the 50× spread between smallest and largest org — one tenant's report degrades shared buffers for everyone. If that shows up, partition the two or three hottest tables by `tenant_id` hash. Because `tenant_id` is already on every row and every query, you can also relocate the top handful of orgs to a dedicated database later without touching application logic. That optionality is the main reason to pick this over schema-per-tenant now.
+
+One trap: table owners and superusers bypass RLS silently. Use `FORCE ROW LEVEL SECURITY` and connect the app as a non-owner role, or your policies are decorative.
+
+**What would change this:** a contractual or data-residency requirement for physical separation. Then it's database-per-tenant for those accounts only, not for all 500.
+
+**Start here:** write the tenant context plumbing before any feature code — `SET LOCAL app.current_tenant` on connection checkout from your pooler, RLS policies reading it, and a test that a query without context returns zero rows rather than everything. Retrofitting this after 30 tables exist is the expensive version.

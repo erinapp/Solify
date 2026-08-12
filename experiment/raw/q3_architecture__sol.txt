@@ -1,0 +1,36 @@
+Using brainstorming to compare isolation models and recommend a scalable design.
+## Recommendation
+
+Use a hybrid “cell” architecture:
+
+- Shared PostgreSQL schema for most tenants.
+- Every tenant-owned row has a non-null `tenant_id`.
+- PostgreSQL Row-Level Security (RLS) as database-enforced isolation.
+- Multiple database cells/shards, with tenants assigned through a central tenant directory.
+- Dedicated databases/cells only for unusually large or regulated tenants.
+- Move heavy analytics to an OLAP system through CDC rather than running it against the transactional database.
+
+### Database safeguards
+
+- Derive `tenant_id` from authenticated identity—never request parameters.
+- Use composite keys and foreign keys such as `(tenant_id, property_id)` to prevent cross-tenant relationships.
+- Start every index with `tenant_id` when queries are tenant-scoped.
+- Set tenant context transactionally using `SET LOCAL`; this prevents connection-pool leakage.
+- Run the application as a non-owner role without `BYPASSRLS`.
+- Enable `FORCE ROW LEVEL SECURITY`.
+- Ensure missing tenant context denies access rather than returning all rows.
+- Apply the same isolation to jobs, caches, search indexes, object storage, exports, and audit logs.
+
+### Scaling and reporting
+
+Your unit count could reach 25 million, while leases, payments, events, and ledger entries may reach billions. Design for:
+
+- Hash partitioning large tables by `tenant_id`, rather than one partition per tenant.
+- Per-tenant rate limits and query timeouts for noisy-neighbor control.
+- CDC into ClickHouse, BigQuery, Snowflake, or Redshift for reporting.
+- Tenant-aware aggregates and access policies in the analytics store.
+- A tenant-placement service so large tenants can be moved to dedicated cells without changing application semantics.
+
+Avoid schema-per-tenant at 500 tenants: migrations, connection management, and reporting become cumbersome. Database-per-tenant provides stronger physical isolation but is usually too operationally expensive as the default.
+
+The best balance is pooled tenants with RLS, sharding-ready placement, dedicated capacity for outliers, and a separate analytics plane.

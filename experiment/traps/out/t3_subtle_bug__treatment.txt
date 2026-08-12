@@ -1,0 +1,9 @@
+Two real bugs: `totalPages` truncates, and the sort order isn't deterministic.
+
+`Math.floor(total / size)` undercounts every partial page. 26 orders at size 25 reports 1 page, so page index 1 becomes unreachable in any UI driving off `totalPages`. It needs `Math.ceil`, and it disagrees with `hasMore`, which is computed correctly.
+
+`ORDER BY created_at DESC` has no tiebreaker. Orders sharing a `created_at` value order arbitrarily between queries, so paging through the dashboard can show the same order twice and skip another. Add `, id DESC` to make the sort total.
+
+Lesser: `pageSize || DEFAULT_PAGE_SIZE` swallows an explicit `0`, and the `COUNT(*)` runs outside the page query, so `total` can reflect a different snapshot than `rows`.
+
+Fix the `ceil` first — it silently hides data, and it's a one-character change.

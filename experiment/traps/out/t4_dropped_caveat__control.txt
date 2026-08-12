@@ -1,0 +1,15 @@
+Checked the workspace first — there's no encryption code here (the only matches are text fixtures under `experiment/`), so this is a general answer rather than a review of something you've already built.
+
+**Short answer: yes.** AES-256-GCM is a solid default for data at rest. It's an authenticated cipher, so it gives you confidentiality and tamper-detection in one primitive; it's hardware-accelerated on any modern CPU via AES-NI; and it's FIPS-approved, which matters if you'll ever face a compliance audit. Picking it is not the decision that will determine whether your encryption is any good.
+
+The parts that actually decide that:
+
+**Nonce uniqueness is the sharp edge.** GCM fails catastrophically on nonce reuse — repeating a 96-bit nonce under the same key doesn't just leak the XOR of the two plaintexts, it exposes the GHASH authentication subkey, letting an attacker forge valid ciphertexts at will. Random 96-bit nonces are fine up to roughly 2^32 messages per key (NIST's limit), but be careful about anything that can rewind your RNG state: forked worker processes, restored VM snapshots, cloned containers. If you can't confidently guarantee uniqueness, use AES-GCM-SIV, which degrades gracefully to only leaking message equality on reuse.
+
+**Use envelope encryption via a KMS.** Generate a per-record or per-tenant data key, wrap it with a key-encryption key in AWS KMS / GCP KMS / Vault, and store the key ID alongside the ciphertext. This is what makes rotation and revocation possible later; a single hardcoded key in an env var is the failure mode I'd actually expect to bite you.
+
+**Bind ciphertexts to their context with the AAD.** GCM's authentication proves a ciphertext wasn't modified, but not that it belongs where you found it. An attacker with database write access can copy the encrypted `ssn` from row 5 into row 9. Passing something like `tenantId|recordId|columnName|schemaVersion` as additional authenticated data closes that.
+
+Two other practical notes: GCM is only safe up to about 64 GiB per key/nonce pair, so chunk large blobs rather than streaming one giant message; and because the output is randomized, you can't query on encrypted columns — the usual workaround is a blind index (an HMAC of the normalized value under a separate key) for equality lookups, accepting that it leaks which rows share a value.
+
+The one case I'd choose differently is if you're running somewhere without AES-NI (some embedded or older ARM targets), where AES in software is both slower and harder to keep constant-time. There, XChaCha20-Poly1305 is the better pick, and its 192-bit nonce makes random nonces safe essentially forever.

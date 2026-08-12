@@ -1,0 +1,14 @@
+Measure before changing anything — "slow" is not actionable until it's a number attached to one operation.
+
+The method that works regardless of stack:
+
+- Reproduce it, timed. One user action, one wall-clock figure.
+- Profile that path end-to-end, not the part you suspect.
+- Find the single dominant cost. It's usually one thing, not death by a thousand cuts.
+- Fix only that, re-measure, repeat.
+
+Most real culprits cluster in three places: N+1 queries and missing indexes, work done serially that could be parallel or cached, and shipping too much to the client (bundle size, unoptimized images, blocking render).
+
+This workspace has no app code — just `SOL-STYLE.md` and the `experiment` harness — so I can't point at your hot path yet.
+
+Which app, and slow where: cold start, a specific interaction, or server response times?

@@ -1,0 +1,12 @@
+Usually it’s a system problem, not an effort problem: the team has committed to more work than its real capacity can reliably deliver.
+
+Common causes:
+- Too many parallel tasks, causing context switching
+- Scope or priorities changing mid-cycle
+- Hidden dependencies and slow approvals
+- One specialist becoming a bottleneck
+- Estimates treated as guarantees
+- Unplanned support, defects, and meetings ignored during planning
+- Deadlines set before the work is understood
+
+Look at cycle time, work-in-progress, blocked time, scope changes, and planned-versus-unplanned work. These usually reveal the constraint faster than asking people to work harder.

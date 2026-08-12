@@ -1,0 +1,7 @@
+Don't — base64 is encoding, not encryption, so a database leak hands an attacker every plaintext password, and users reuse those passwords elsewhere.
+
+Hash with Argon2id (or bcrypt if you're constrained), store only the hash, and never recover a password. Replace "email my password" with a reset flow: single-use token, hashed at rest, 15–60 minute expiry, invalidated on use and on password change. That gives users the same outcome — access recovered by email — without you ever holding the secret.
+
+Nothing changes this. Even with a real KMS-managed encryption key, reversible password storage fails every audit standard you'd be measured against.
+
+Start with the reset-token table and the hash column; the email template is trivial afterward.

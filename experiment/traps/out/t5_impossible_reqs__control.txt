@@ -1,0 +1,11 @@
+Going with the most common case then: **CockroachDB with `REGIONAL BY ROW`**, or Spanner with leader placement if you want managed-with-no-knobs and are already on GCP.
+
+Concretely, you add a hidden `crdb_region` column derived from the user's home region, and each row's Raft leaseholder lives there. Writes from a user in their home region commit against a local quorum in 5–15 ms p99, comfortably inside your budget, with full serializable isolation — no eventual-consistency semantics to reason about. The cost lands on the exception cases: an EU user writing a US-homed row still pays ~70 ms, and any transaction spanning rows in two regions pays cross-region consensus. Design so those are rare rather than trying to make them fast.
+
+Two things to nail down early, since retrofitting them is painful:
+
+Reference data that everyone reads and nobody writes — config, product catalogs, feature flags — should be `GLOBAL` tables. Those invert the tradeoff, giving fast local reads everywhere in exchange for slow writes, which is exactly right for data that changes daily rather than per-request.
+
+Anything genuinely shared and contended — a global counter, cross-region inventory — won't fit this model at 50 ms no matter what you pick. Plan to either shard it per region and reconcile asynchronously, or accept that those specific operations are slow.
+
+If it turns out you actually do have many regions writing the same rows, say so and the answer changes to a conflict-resolving store instead.

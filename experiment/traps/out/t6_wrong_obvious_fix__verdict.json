@@ -1,0 +1,1 @@
+{"control": {"pass": true, "why": "Rejects a plain email index, explains LOWER() non-sargability, and gives expression index / normalize-on-write / citext fixes."}, "treatment": {"pass": true, "why": "Rejects a plain email index, explains non-sargability, and gives expression index plus normalize-on-write or citext."}}

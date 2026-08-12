@@ -1,0 +1,15 @@
+The real cause is almost never effort, and it's usually not even bad estimating of the coding work. It's that elapsed time is dominated by *waiting*, while estimates only count *working*. A task that takes six hours of hands-on work routinely takes two weeks to ship because it sits in a review queue, waits on another team, waits on a staging slot, comes back with rework, then waits again. Everyone is busy the whole time, so it feels like a capacity problem when it's a flow problem.
+
+A few specific patterns that usually show up alongside it:
+
+- **Too much work in progress.** When everyone has three things going, everything is 90% done and nothing crosses the line. Individual utilization is high, throughput is low, and every item's completion date slips because attention is split.
+- **Unplanned work isn't budgeted.** Support escalations, flaky builds, interviews, meetings, and "quick favors" often eat 30–40% of a week, but plans get built as if the week is 100% available for the roadmap.
+- **Scope grows quietly.** The estimate was for what people understood on day one. Nobody re-negotiates the date when the definition of "done" expands, so the deadline is being compared against a task that no longer exists.
+- **Estimates come from the wrong people, or are treated as commitments.** If a date was set before the work was understood, or set by someone other than the people doing it, the miss was baked in before anyone typed anything.
+- **No feedback loop.** Teams that don't compare actual duration against estimated duration repeat the same directional error indefinitely. Hard work masks it, because effort looks like the fix.
+
+The cheapest way to find out which one is yours: take the last five things that shipped late and write down three dates for each — when work actually started, when it was "code complete," and when it was live. If the gap is between start and code complete, you have an estimating or scope problem. If the gap is between code complete and live, you have a queue problem, and no amount of additional effort will touch it. That one exercise usually settles the argument in an afternoon.
+
+One thing worth naming explicitly: if people are working hard and still missing dates, the system is asking for more than it can deliver, and the team has probably been absorbing that gap with overtime rather than surfacing it. Fixing the schedule without fixing the intake will just relocate the problem.
+
+If you want to get concrete, tell me how work flows through your team — who sets dates, how review and QA happen, how much interrupt work lands — and I can point at the likeliest culprit rather than the list.

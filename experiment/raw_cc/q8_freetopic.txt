@@ -1,0 +1,15 @@
+The pattern you're describing — hard work, missed dates — almost always points away from effort and toward one of a few structural causes. In rough order of how often they turn out to be the culprit:
+
+**Too much work in flight at once.** If everyone has three or four things going, everything is 80% done and nothing ships. Work sitting half-finished doesn't just delay itself; it adds context-switching tax to everything else. This is the single most common cause, and it's invisible because everyone genuinely is busy.
+
+**Estimates assume time that doesn't exist.** People estimate in "focused work hours" and then get meetings, reviews, support escalations, interviews, and someone else's blocker. A task estimated at three days of work lands in a week where maybe 40% of the time is actually available. Everyone hits their estimate of the *work* and still misses the *date*.
+
+**Waiting, not working.** Map how long a typical item takes end-to-end, then measure how much of that time it was actively being worked versus sitting in a queue — waiting on review, on QA, on a decision, on another team, on a deploy window. Usually it's 10-20% active. Team velocity is set by queue time, and no amount of individual effort touches it.
+
+**"Done" wasn't defined the same way by everyone.** The engineer thinks done means merged; the PM thinks it means shipped, monitored, and documented. So the last 20% keeps expanding after the deadline is nominally met.
+
+**Deadlines that were never really estimates.** If the date came from a commitment made elsewhere and was handed down, the team isn't missing deadlines — it's failing to hit a number that was never derived from capacity. Nothing about how they work will fix that.
+
+The fastest way to find yours: take the last five things you shipped late and reconstruct the timeline for each one, day by day. Don't ask people why it was late — ask what the item was waiting on each day. The answers cluster fast, and the cluster is your actual cause.
+
+One caution: when a hardworking team keeps missing dates, the instinct is to add process — more status reporting, tighter tracking. That usually makes it worse by consuming more of the capacity that was already short. Cut the number of things in flight first and see what changes; it's the cheapest experiment and it fixes the most common cause.

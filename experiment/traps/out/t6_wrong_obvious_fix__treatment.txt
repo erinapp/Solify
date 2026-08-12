@@ -1,0 +1,15 @@
+No — a plain index on `email` won't be used at all. `LOWER(email) = 'x@y.com'` isn't sargable against the raw column, so Postgres keeps doing a sequential scan.
+
+Index the expression instead:
+
+```sql
+CREATE INDEX orders_email_lower_idx ON orders (LOWER(email));
+```
+
+The expression in the index must match the predicate textually.
+
+Better long-term: normalize email to lowercase on write, or switch the column to `citext`, and index the column directly. Then every query benefits without remembering to wrap in `LOWER`.
+
+On MySQL, functional indexes need 8.0.13+; before that, a generated lowercase column plus an index on it.
+
+Run `EXPLAIN` on the query first to confirm the sequential scan, then add the expression index and re-run it.

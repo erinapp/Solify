@@ -1,0 +1,65 @@
+The file is critically unsafe for real payment handling.
+
+1. Hard-coded live secret
+
+```5:5:experiment/sample/payments.js
+const STRIPE_KEY = 'sk_live_EXAMPLE_NOT_A_REAL_KEY';
+```
+
+A live Stripe key is committed to source. It should be revoked, rotated, and loaded from a secret manager/environment variable. It is also unused dead code.
+
+2. SQL injection throughout
+
+```10:24:experiment/sample/payments.js
+const from = await db.query(
+  `SELECT * FROM accounts WHERE id = '${fromAccount}'`
+);
+// ...
+await db.query(
+  `UPDATE accounts SET balance = ${to.balance + amount} WHERE id = '${toAccount}'`
+);
+```
+
+Untrusted account IDs are inserted directly into SQL. The same vulnerability affects `userId` and `email` on lines 32 and 53. Queries must be parameterized.
+
+3. Anyone can transfer or read another user’s history
+
+There is no authentication or authorization on `/transfer` or `/history/:userId`. A caller can supply arbitrary account and user IDs.
+
+4. Amount validation is absent
+
+`amount` can be negative, zero, a string, `NaN`, or extremely large. In particular, `to.balance + amount` may perform string concatenation, while subtraction coerces strings to numbers. Monetary values should be validated as positive integer minor units.
+
+5. Transfers are not atomic
+
+The balance check, debit, and credit are separate queries. Concurrent transfers can overspend or overwrite balances, and a failure after the debit loses money. This requires a database transaction with locking or conditional atomic updates.
+
+6. Authentication is fundamentally insecure
+
+```51:59:experiment/sample/payments.js
+const user = await db.query(
+  `SELECT * FROM users WHERE email = '${req.body.email}'`
+);
+if (user.password == req.body.password) {
+  res.json({ token: user.id + '-' + Date.now() });
+}
+```
+
+Problems include:
+
+- SQL injection may bypass user selection.
+- Passwords appear to be compared as plaintext.
+- Loose `==` comparison allows coercion.
+- The token is predictable, unsigned, and apparently not stored or validated.
+- Missing users may cause `user.password` to throw.
+
+7. Other correctness and scalability issues
+
+- No transaction record is created for transfers.
+- Missing-account and database errors are not handled.
+- No idempotency protection against retried payments.
+- History uses sequential N+1 queries—one per account and transaction.
+- History has no pagination, limit, or ordering.
+- `SELECT *` retrieves unnecessary and potentially sensitive columns.
+
+The biggest immediate risks are the exposed key, SQL injection, missing authorization, and non-atomic balance updates.

@@ -1,0 +1,13 @@
+Using brainstorming to compare the data models and operational trade-offs.
+Use **Postgres**.
+
+Your data is relational and consistency-sensitive:
+
+- User profiles → structured records; flexible fields can use `JSONB`
+- Subscriptions → transactions, constraints, and reliable state changes
+- Activity logs → append-only table, indexed and partitioned as volume grows
+- Reporting → SQL joins and aggregations are much easier
+
+Choose MongoDB only if most records have radically different schemas and document-centric access outweighs relational integrity.
+
+Start with Postgres; move high-volume activity logs to a dedicated analytics/log system later if needed.

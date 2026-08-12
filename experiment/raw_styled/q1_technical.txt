@@ -1,0 +1,9 @@
+Debounce waits for silence; throttle enforces a rate cap.
+
+Debounce resets a timer on every call and fires once after the calls stop — so a burst of 50 events produces one execution, at the end. Use it when only the final state matters: search-as-you-type, form validation, resize-then-recalculate-layout.
+
+Throttle fires immediately, then ignores calls until the interval elapses — a burst of 50 events produces one execution every N ms. Use it when intermediate values matter: scroll position, mousemove tracking, progress updates, rate-limited API polling.
+
+The tell: ask whether dropping the middle of a burst loses information. Scroll handlers that never fire during the scroll are broken; a search request per keystroke is waste.
+
+Reach for throttle when the handler drives something visible during the burst.

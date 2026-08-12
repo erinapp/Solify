@@ -1,0 +1,17 @@
+No, a plain index on `email` won't help here. The `LOWER(email)` wrapper makes the predicate non-sargable: the index stores the raw values, so the planner can't use it to satisfy a lookup on a transformed value, and you'll keep getting a sequential scan no matter how many plain indexes you add.
+
+I looked for a schema or migrations in this workspace to tailor the advice, but there's only the `experiment/` Python code, so here are the options by engine.
+
+**Postgres.** Index the same expression the query uses:
+
+```sql
+CREATE INDEX CONCURRENTLY idx_orders_email_lower ON orders (LOWER(email));
+```
+
+The expression in the index must match the one in the `WHERE` clause exactly for the planner to use it. Use `CONCURRENTLY` on a large live table so you don't hold a write lock for the duration of the build, and run `ANALYZE orders` afterward, since the planner needs statistics on the expression to estimate its selectivity.
+
+**MySQL 8.0.13+.** Functional indexes work the same way (`CREATE INDEX ... ((LOWER(email)))`), but check first whether you need `LOWER()` at all: with a default `_ci` collation like `utf8mb4_0900_ai_ci`, `email = 'x@y.com'` is already case-insensitive, and the `LOWER()` call is just defeating an index you may already have. On older MySQL you'd add a generated column and index that.
+
+**The alternative worth considering:** normalize on write. Lowercase the email in the application (or a trigger) before storing it, backfill the existing rows once, then index the plain column and query `WHERE email = 'x@y.com'`. This is more work up front but it removes a whole class of "this one query forgot to call `LOWER()`" bugs, and it lets a plain unique constraint enforce one account per address. Postgres users sometimes reach for `citext` for the same effect, though it's a bit of a legacy path now that case-insensitive ICU collations exist.
+
+Two things to check before you build anything. Run `EXPLAIN ANALYZE` to confirm the sequential scan is actually the cost driver rather than, say, a wide `SELECT *` returning a lot of rows or a large TOASTed column. And confirm the lookup is selective — if a given email matches a large fraction of `orders`, the index won't buy you much, and you may instead want a composite index that covers the other filters or the sort you're applying downstream.

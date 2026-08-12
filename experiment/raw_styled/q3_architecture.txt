@@ -1,0 +1,20 @@
+Shared database, shared schema, `tenant_id` on every table, enforced by Postgres row-level security. At 500 orgs, schema-per-tenant and database-per-tenant both cost more than they buy.
+
+Why not schema-per-tenant: 500 schemas × ~40 tables is 20k relations. That bloats `pg_catalog`, multiplies autovacuum work, forces every migration to run 500 times, and destroys prepared-statement reuse across a shared pool. Database-per-tenant adds 500 connection pools and 500 backup schedules for the same reason.
+
+Why RLS over app-layer filtering: a policy makes a forgotten `WHERE tenant_id = ?` fail closed instead of leaking. Set `app.tenant_id` per transaction from the request context, never from client input.
+
+Reporting is the actual constraint, not isolation:
+
+- `tenant_id` leads every primary key and composite index.
+- Partition the largest fact tables — work orders, ledger entries, meter readings — by `HASH(tenant_id)`, or range on time with `tenant_id` leading the index.
+- RLS policies can suppress partition pruning and index-only scans. Run the reporting path as a `BYPASSRLS` role with explicit tenant predicates.
+- Pre-aggregate. Interactive dashboards over 50,000 units should hit incrementally-refreshed rollup tables, not raw rows.
+
+Plan for skew now. The 1k-to-50k unit spread means a handful of orgs generate most of the volume. Add a tenant directory table mapping `tenant_id` to a connection target on day one, even when every row points at the same cluster. That single indirection is what lets a whale — or a customer with a data-residency clause — move to a dedicated database later without touching application code.
+
+The verdict flips only if a contract mandates physical separation or a distinct region per customer; the directory table absorbs that as an exception rather than becoming the default.
+
+Start with the index convention: `tenant_id` first in every key, plus a `FORCE ROW LEVEL SECURITY` template applied to tables at creation. Retrofitting index order after 50,000-unit tenants exist is a rewrite.
+
+Are reports interactive dashboards or scheduled batch? That decides whether rollup tables are required at launch or can wait.

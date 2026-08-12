@@ -1,0 +1,9 @@
+Yes — AES-256-GCM is the right default for data at rest.
+
+It is an AEAD, so it authenticates ciphertext and associated data in one pass, and hardware AES-NI makes it faster than the alternatives on any modern server.
+
+The one real hazard is the nonce. Reusing a nonce under the same key leaks the authentication key and destroys confidentiality for both messages. Generate 96-bit nonces from a CSPRNG, store them alongside the ciphertext, and rotate the data key well before 2³² records.
+
+Switch to AES-GCM-SIV or XChaCha20-Poly1305 if nonce uniqueness can't be guaranteed — distributed writers, forked processes, restored VM snapshots.
+
+Start with envelope encryption: a KMS-held root key wrapping per-tenant or per-record data keys, and bind the record ID into the associated data.

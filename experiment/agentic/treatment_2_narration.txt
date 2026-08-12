@@ -1,0 +1,9 @@
+I'll look at the directory contents and run the test suite first.
+
+Bug confirmed: `tierFor` uses `>` where the tier boundary is inclusive.
+
+All six tests pass. The bug was an off-by-one boundary in `tierFor`: the loop used `qty > tier.minQty`, so a cart at exactly 10, 25, or 50 units fell through to the next-lower tier.
+
+The field is named `minQty`, meaning the threshold is inclusive, so `>=` is correct. That single change fixed all four failures — the two cart-total failures were downstream of the same comparison. The one test that already passed, `tierFor(9)`, stays correct since 9 is below every tier minimum.
+
+Worth noting for whoever owns this pricing logic: the tiers array must stay sorted descending by `minQty` for the first-match loop to pick the best discount. Nothing enforces that ordering today.
